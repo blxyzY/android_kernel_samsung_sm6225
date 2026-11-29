@@ -27,6 +27,8 @@
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/reboot.h>
+#include <linux/spinlock.h>
+#include <linux/suspend.h>
 #include <linux/types.h>
 #include <linux/watchdog.h>
 
@@ -56,6 +58,10 @@ MODULE_PARM_DESC(soft_panic,
 static struct hrtimer softdog_ticktock;
 static struct hrtimer softdog_preticktock;
 
+/* Protects softdog_suspended against concurrent pings */
+static DEFINE_SPINLOCK(softdog_lock);
+static bool softdog_suspended;
+
 static enum hrtimer_restart softdog_fire(struct hrtimer *timer)
 {
 	module_put(THIS_MODULE);
@@ -84,6 +90,14 @@ static enum hrtimer_restart softdog_pretimeout(struct hrtimer *timer)
 
 static int softdog_ping(struct watchdog_device *w)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&softdog_lock, flags);
+
+	/* Do not re-arm while userspace is about to be, or still is, frozen */
+	if (softdog_suspended)
+		goto out;
+
 	if (!hrtimer_active(&softdog_ticktock))
 		__module_get(THIS_MODULE);
 	hrtimer_start(&softdog_ticktock, ktime_set(w->timeout, 0),
@@ -98,6 +112,8 @@ static int softdog_ping(struct watchdog_device *w)
 			hrtimer_cancel(&softdog_preticktock);
 	}
 
+out:
+	spin_unlock_irqrestore(&softdog_lock, flags);
 	return 0;
 }
 
@@ -111,6 +127,41 @@ static int softdog_stop(struct watchdog_device *w)
 
 	return 0;
 }
+
+/*
+ * The process which feeds the watchdog is frozen during system suspend, while
+ * CLOCK_MONOTONIC keeps advancing whenever a CPU leaves suspend-to-idle.
+ * Disarm the timer for the duration of the suspend and re-arm it afterwards.
+ */
+static int softdog_pm_notify(struct notifier_block *nb, unsigned long action,
+			     void *data)
+{
+	unsigned long flags;
+
+	switch (action) {
+	case PM_HIBERNATION_PREPARE:
+	case PM_SUSPEND_PREPARE:
+		spin_lock_irqsave(&softdog_lock, flags);
+		softdog_suspended = true;
+		spin_unlock_irqrestore(&softdog_lock, flags);
+		softdog_stop(&softdog_dev);
+		break;
+	case PM_POST_HIBERNATION:
+	case PM_POST_SUSPEND:
+		spin_lock_irqsave(&softdog_lock, flags);
+		softdog_suspended = false;
+		spin_unlock_irqrestore(&softdog_lock, flags);
+		if (watchdog_active(&softdog_dev))
+			softdog_ping(&softdog_dev);
+		break;
+	}
+
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block softdog_pm_nb = {
+	.notifier_call = softdog_pm_notify,
+};
 
 static struct watchdog_info softdog_info = {
 	.identity = "Software Watchdog",
@@ -149,9 +200,15 @@ static int __init softdog_init(void)
 		softdog_preticktock.function = softdog_pretimeout;
 	}
 
-	ret = watchdog_register_device(&softdog_dev);
+	ret = register_pm_notifier(&softdog_pm_nb);
 	if (ret)
 		return ret;
+
+	ret = watchdog_register_device(&softdog_dev);
+	if (ret) {
+		unregister_pm_notifier(&softdog_pm_nb);
+		return ret;
+	}
 
 	pr_info("initialized. soft_noboot=%d soft_margin=%d sec soft_panic=%d (nowayout=%d)\n",
 		soft_noboot, softdog_dev.timeout, soft_panic, nowayout);
@@ -163,6 +220,7 @@ module_init(softdog_init);
 static void __exit softdog_exit(void)
 {
 	watchdog_unregister_device(&softdog_dev);
+	unregister_pm_notifier(&softdog_pm_nb);
 }
 module_exit(softdog_exit);
 
