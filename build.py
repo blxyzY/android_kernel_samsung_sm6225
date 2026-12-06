@@ -171,6 +171,7 @@ def build_variant(
         "LLVM_IAS=1",
         "CONFIG_BUILD_ARM64_DT_OVERLAY=y",
         "CONFIG_SECTION_MISMATCH_WARN_ONLY=y",
+        "KCFLAGS=-w",
     ]
     if dtc_ext.is_file():
         make_args.append(f"DTC_EXT={dtc_ext}")
