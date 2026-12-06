@@ -109,6 +109,7 @@ jobs:
           python3 build.py $ARGS \
             --clang-dir "${{ github.workspace }}/neutron-clang" \
             --pack-boot \
+            --pack-dtbo \
             --ak3 \
             --clean
 
@@ -118,8 +119,8 @@ jobs:
           name: solstice-${{ matrix.variant }}
           path: |
             dist/boot-a23-*.img
+            dist/dtbo-a23-*.img
             dist/SolsticeKernel-a23-*.zip
-            dist/Image-a23-*
           if-no-files-found: error
 
   release:
@@ -136,7 +137,7 @@ jobs:
       - name: Generate SHA256SUMS
         run: |
           cd release-files
-          sha256sum boot-a23-*.img SolsticeKernel-a23-*.zip > SHA256SUMS.txt
+          sha256sum boot-a23-*.img dtbo-a23-*.img SolsticeKernel-a23-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -161,10 +162,12 @@ jobs:
             - `nonroot-oc` — Non-Root + Overclock / 1000Hz Performance + TCP BBR
 
             ### Files
-            - `boot-a23-*.img` — Flashable via Odin / Fastboot / Recovery (boot partition)
-            - `SolsticeKernel-a23-*.zip` — AnyKernel3 flashable zip
+            - `boot-a23-*.img` — Flashable boot image (terpisah, bukan di dalam zip)
+            - `dtbo-a23-*.img` — Flashable DTBO image (terpisah, bukan di dalam zip)
+            - `SolsticeKernel-a23-*.zip` — AnyKernel3 flashable zip (berisi raw `Image` saja)
             - `SHA256SUMS.txt` — SHA-256 verification checksums
           files: |
             release-files/boot-a23-*.img
+            release-files/dtbo-a23-*.img
             release-files/SolsticeKernel-a23-*.zip
             release-files/SHA256SUMS.txt

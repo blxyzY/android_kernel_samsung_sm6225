@@ -104,6 +104,7 @@ def build_variant(
     jobs: int,
     clean: bool,
     pack_boot: bool,
+    pack_dtbo: bool,
     pack_ak3: bool,
     localversion: str | None,
 ) -> list[Path]:
@@ -182,7 +183,10 @@ def build_variant(
         if temp_defconfig_path.exists():
             temp_defconfig_path.unlink()
 
-    run([*make_args, "Image"], env=env)
+    build_targets = ["Image"]
+    if pack_dtbo:
+        build_targets.append("dtbs")
+    run([*make_args, *build_targets], env=env)
 
     image_path = out_dir / "arch" / "arm64" / "boot" / "Image"
     if not image_path.is_file():
@@ -201,7 +205,7 @@ def build_variant(
     shutil.copy2(image_path, out_image)
     artifacts.append(out_image)
 
-    # Pack boot.img (Galaxy A23 header v2)
+    # Pack boot.img separately (Galaxy A23 header v2)
     if pack_boot:
         boot_img = pack_boot_image(
             image_path=image_path,
@@ -210,13 +214,21 @@ def build_variant(
         )
         artifacts.append(boot_img)
 
-    # Pack AnyKernel3 zip
+    # Pack dtbo.img separately
+    if pack_dtbo:
+        dtbo_img = pack_dtbo_image(
+            out_dir=out_dir,
+            out_path=dist_dir / f"dtbo-{device}-{variant_name}-{date_tag}.img",
+            device=device,
+        )
+        artifacts.append(dtbo_img)
+
+    # Pack AnyKernel3 zip (raw Image ONLY — never bundled with boot.img/dtbo.img)
     if pack_ak3:
         ak3_zip = pack_anykernel3(
             image_path=image_path,
             out_path=dist_dir / f"SolsticeKernel-{device}-{variant_name}-{date_tag}.zip",
             device=device,
-            enable_oc=enable_oc,
         )
         artifacts.append(ak3_zip)
 
@@ -260,7 +272,31 @@ def pack_boot_image(*, image_path: Path, out_path: Path, enable_oc: bool = False
     return out_path
 
 
-def pack_anykernel3(*, image_path: Path, out_path: Path, device: str, enable_oc: bool = False) -> Path:
+def pack_dtbo_image(*, out_dir: Path, out_path: Path, device: str) -> Path:
+    mkdtboimg = KERNEL_DIR / "mkbootimg" / "mkdtboimg.py"
+    if not mkdtboimg.is_file():
+        raise FileNotFoundError(f"Required mkdtboimg tool missing: {mkdtboimg}")
+
+    dts_samsung = out_dir / "arch" / "arm64" / "boot" / "dts" / "samsung"
+    dtbo_files = sorted(dts_samsung.rglob(f"{device}_*.dtbo"))
+    if not dtbo_files:
+        dtbo_files = sorted(dts_samsung.rglob("*.dtbo"))
+    if not dtbo_files:
+        raise FileNotFoundError(f"No compiled .dtbo files found under {dts_samsung}")
+
+    cmd = [
+        sys.executable,
+        str(mkdtboimg),
+        "create",
+        str(out_path),
+        "--page_size=4096",
+        *[str(p) for p in dtbo_files],
+    ]
+    run(cmd)
+    return out_path
+
+
+def pack_anykernel3(*, image_path: Path, out_path: Path, device: str) -> Path:
     ak3_dir = KERNEL_DIR / "AnyKernel3"
     if not ak3_dir.is_dir():
         raise FileNotFoundError(
@@ -271,10 +307,8 @@ def pack_anykernel3(*, image_path: Path, out_path: Path, device: str, enable_oc:
         shutil.rmtree(stage)
     shutil.copytree(ak3_dir, stage, ignore=shutil.ignore_patterns(".git", "*.zip"))
 
+    # AnyKernel3 zip carries raw compiled Image ONLY (boot.img & dtbo.img are released separately)
     shutil.copy2(image_path, stage / "Image")
-    dtb = KERNEL_DIR / "boot" / ("dtb-oc" if enable_oc else "dtb")
-    if dtb.is_file():
-        shutil.copy2(dtb, stage / "dtb")
 
     ak3_sh = stage / "anykernel.sh"
     if ak3_sh.is_file():
@@ -320,8 +354,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--dist-dir", default=str(KERNEL_DIR / "dist"), help="Final release artifacts directory")
     p.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4, help="Parallel build jobs")
     p.add_argument("--clean", action="store_true", help="Clean output directory before build")
-    p.add_argument("--pack-boot", action="store_true", help="Pack flashable boot.img")
-    p.add_argument("--ak3", action="store_true", help="Pack AnyKernel3 flashable .zip")
+    p.add_argument("--pack-boot", action="store_true", help="Pack flashable boot.img separately")
+    p.add_argument("--pack-dtbo", action="store_true", help="Pack flashable dtbo.img separately")
+    p.add_argument("--ak3", action="store_true", help="Pack AnyKernel3 flashable .zip (raw Image only)")
     return p.parse_args()
 
 
@@ -359,6 +394,7 @@ def main() -> int:
             jobs=args.jobs,
             clean=args.clean,
             pack_boot=args.pack_boot,
+            pack_dtbo=args.pack_dtbo,
             pack_ak3=args.ak3,
             localversion=args.localversion,
         )
