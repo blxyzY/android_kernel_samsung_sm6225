@@ -261,6 +261,21 @@ static void wdog_disable(struct msm_watchdog_data *wdog_dd)
 	pr_info("MSM Apps Watchdog deactivated.\n");
 }
 
+static int wdog_disable_secure(struct msm_watchdog_data *wdog_dd)
+{
+	struct scm_desc desc = {0};
+	int ret;
+
+	desc.args[0] = 1;
+	desc.arginfo = SCM_ARGS(1);
+	ret = scm_call2(SCM_SIP_FNID(SCM_SVC_BOOT, SCM_SVC_SEC_WDOG_DIS),
+			&desc);
+	if (ret)
+		dev_err(wdog_dd->dev, "Failed to deactivate secure wdog\n");
+
+	return ret;
+}
+
 static ssize_t wdog_disable_get(struct device *dev,
 				struct device_attribute *attr, char *buf)
 {
@@ -280,7 +295,6 @@ static ssize_t wdog_disable_set(struct device *dev,
 	int ret;
 	u8 disable;
 	struct msm_watchdog_data *wdog_dd = dev_get_drvdata(dev);
-	struct scm_desc desc = {0};
 
 	ret = kstrtou8(buf, 10, &disable);
 	if (ret) {
@@ -296,13 +310,8 @@ static ssize_t wdog_disable_set(struct device *dev,
 		}
 		disable = 1;
 
-		desc.args[0] = 1;
-		desc.arginfo = SCM_ARGS(1);
-		ret = scm_call2(SCM_SIP_FNID(SCM_SVC_BOOT,
-						SCM_SVC_SEC_WDOG_DIS), &desc);
+		ret = wdog_disable_secure(wdog_dd);
 		if (ret) {
-			dev_err(wdog_dd->dev,
-					"Failed to deactivate secure wdog\n");
 			mutex_unlock(&wdog_dd->disable_lock);
 			return -EIO;
 		}
@@ -757,7 +766,11 @@ void msm_trigger_wdog_bite(void)
 {
 	size_t i;
 
-	if (!wdog_data)
+	/*
+	 * A disabled watchdog never bites. Return so that the caller can take
+	 * its normal restart path instead of spinning here forever.
+	 */
+	if (!wdog_data || !enable)
 		return;
 
 	compute_irq_stat(&wdog_data->irq_counts_work);
@@ -1093,6 +1106,18 @@ static int msm_watchdog_probe(struct platform_device *pdev)
 	init_watchdog_data(wdog_dd);
 
 	log_buf_init();
+
+	/*
+	 * The bootloader may leave the watchdog running, so it has to be
+	 * initialized first and then switched off.
+	 */
+	if (IS_ENABLED(CONFIG_QCOM_WATCHDOG_V2_DISABLE_AT_BOOT) &&
+	    wdog_dd->enabled) {
+		mutex_lock(&wdog_dd->disable_lock);
+		wdog_disable_secure(wdog_dd);
+		wdog_disable(wdog_dd);
+		mutex_unlock(&wdog_dd->disable_lock);
+	}
 
 	/* Add wdog info to minidump table */
 	strlcpy(md_entry.name, "KWDOGDATA", sizeof(md_entry.name));

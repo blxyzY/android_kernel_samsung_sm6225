@@ -616,6 +616,16 @@ config QCOM_INITIAL_LOGBUF
 	  bootup.It can help in debugging issues which are manifestation of
 	  failure during initial bootup.
 
+config QCOM_WATCHDOG_V2_DISABLE_AT_BOOT
+	bool "Disable the QTI watchdog after initialization"
+	depends on QCOM_WATCHDOG_V2
+	help
+	  Switch off the apps and secure watchdog during boot. A hung system
+	  then stays frozen until it is restarted by hand, and no watchdog
+	  bark information is collected. Intended for debugging only.
+
+	  If unsure, say N.
+
 config QCOM_FORCE_WDOG_BITE_ON_PANIC
 	bool "QCOM force watchdog bite"
 	depends on QCOM_WATCHDOG_V2
