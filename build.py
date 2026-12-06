@@ -307,21 +307,53 @@ def pack_anykernel3(*, image_path: Path, out_path: Path, device: str) -> Path:
         shutil.rmtree(stage)
     shutil.copytree(ak3_dir, stage, ignore=shutil.ignore_patterns(".git", "*.zip"))
 
+    # Clean upstream osm0sis sample ramdisk/patch/modules folders so only raw Image is flashed
+    for sample_dir in ("ramdisk", "patch", "modules"):
+        d = stage / sample_dir
+        if d.is_dir():
+            shutil.rmtree(d)
+
     # AnyKernel3 zip carries raw compiled Image ONLY (boot.img & dtbo.img are released separately)
     shutil.copy2(image_path, stage / "Image")
 
+    # Write clean Galaxy A23 (SM-A235F/M/N - sm6225) anykernel.sh (fixes OMAP template BLOCK error)
     ak3_sh = stage / "anykernel.sh"
-    if ak3_sh.is_file():
-        txt = ak3_sh.read_text(encoding="utf-8")
-        lines = []
-        for line in txt.splitlines():
-            if line.startswith("device.name1="):
-                lines.append(f"device.name1={device}")
-            elif line.startswith("device.name2="):
-                lines.append("device.name2=a23nsxx")
-            else:
-                lines.append(line)
-        ak3_sh.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ak3_script = f"""### AnyKernel3 Ramdisk Mod Script
+## osm0sis @ xda-developers
+
+### AnyKernel setup
+properties() {{ '
+kernel.string=ProjectZesT Kernel for Samsung Galaxy A23 (sm6225)
+do.devicecheck=1
+do.modules=0
+do.systemless=1
+do.cleanup=1
+do.cleanuponabort=0
+device.name1={device}
+device.name2=a23nsxx
+device.name3=a23n
+device.name4=a23ub
+device.name5=a23xq
+supported.versions=
+supported.patchlevels=
+supported.vendorpatchlevels=
+'; }}
+
+### AnyKernel install
+BLOCK=auto;
+IS_SLOT_DEVICE=0;
+RAMDISK_COMPRESSION=auto;
+PATCH_VBMETA_FLAG=auto;
+
+# import functions/variables and setup patching - see for reference (DO NOT REMOVE)
+. tools/ak3-core.sh;
+
+# boot install (raw Image only — preserves existing ramdisk & dtb)
+split_boot;
+flash_boot;
+"""
+    ak3_sh.write_text(ak3_script, encoding="utf-8")
+    ak3_sh.chmod(0o755)
 
     if out_path.exists():
         out_path.unlink()
