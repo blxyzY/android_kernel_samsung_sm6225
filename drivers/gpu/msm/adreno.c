@@ -1025,6 +1025,20 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev,
 			&level->gpu_freq))
 			return -EINVAL;
 
+#ifdef CONFIG_SOLSTICE_GPU_OC
+		if (index == 0) {
+			if (level->gpu_freq == 1114800000)
+				level->gpu_freq = 1250000000;
+			else if (level->gpu_freq == 1025000000 ||
+				 level->gpu_freq == 1025088000)
+				level->gpu_freq = 1200000000;
+		} else if (index == 1 &&
+			   (level->gpu_freq == 1025000000 ||
+			    level->gpu_freq == 1025088000)) {
+			level->gpu_freq = 1114800000;
+		}
+#endif
+
 		of_property_read_u32(child, "qcom,acd-level",
 			&level->acd_level);
 
