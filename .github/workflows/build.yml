@@ -113,61 +113,58 @@ jobs:
             --ak3 \
             --clean
 
+      - name: Generate SHA256SUMS (${{ matrix.variant }})
+        run: |
+          cd dist
+          sha256sum boot.img dtbo.img ProjectZesT-a23-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Upload build artifacts (${{ matrix.variant }})
         uses: actions/upload-artifact@v4
         with:
           name: projectzest-${{ matrix.variant }}
           path: |
-            dist/boot-a23-*.img
-            dist/dtbo-a23-*.img
+            dist/boot.img
+            dist/dtbo.img
             dist/ProjectZesT-a23-*.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
 
-  release:
-    needs: [prepare-matrix, build]
-    if: ${{ inputs.publish_release != false }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all variant artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: release-files
-          merge-multiple: true
-
-      - name: Generate SHA256SUMS
+      - name: Compute per-variant release tag
+        if: ${{ inputs.publish_release != false }}
+        id: rel-tag
         run: |
-          cd release-files
-          sha256sum boot-a23-*.img dtbo-a23-*.img ProjectZesT-a23-*.zip > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          BASE_TAG="${{ needs.prepare-matrix.outputs.tag }}"
+          if [ "${{ inputs.variant }}" = "all" ] || [ -z "${{ inputs.variant }}" ]; then
+            echo "tag=${BASE_TAG}-${{ matrix.variant }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${BASE_TAG}" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (${{ matrix.variant }})
+        if: ${{ inputs.publish_release != false }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.prepare-matrix.outputs.tag }}
-          name: "ProjectZesT Kernel Galaxy A23 — ${{ needs.prepare-matrix.outputs.tag }}"
+          tag_name: ${{ steps.rel-tag.outputs.tag }}
+          name: "ProjectZesT Kernel Galaxy A23 (${{ matrix.variant }}) — ${{ steps.rel-tag.outputs.tag }}"
           draft: false
           prerelease: false
           body: |
             ## ProjectZesT Kernel for Samsung Galaxy A23 (SM-A235F/M/N - sm6225)
 
+            **Variant:** `${{ matrix.variant }}`
             **Toolchain:** Neutron Clang `26052026` (`LLVM=1 LLVM_IAS=1`)
             **Branch:** `${{ github.ref_name }}`
             **Commit:** `${{ github.sha }}`
             **ThinLTO:** `${{ inputs.thinlto }}`
 
-            ### Included Variants
-            - `root` — KernelSU + SUSFS (SELinux KSU context & DirtySepolicy hardened)
-            - `nonroot` — Clean stock SELinux (no KernelSU / no SUSFS)
-            - `root-oc` — Root + Overclock / 1000Hz Performance + TCP BBR
-            - `nonroot-oc` — Non-Root + Overclock / 1000Hz Performance + TCP BBR
-
             ### Files
-            - `boot-a23-*.img` — Flashable boot image (terpisah, bukan di dalam zip)
-            - `dtbo-a23-*.img` — Flashable DTBO image (terpisah, bukan di dalam zip)
+            - `boot.img` — Flashable boot image (terpisah, bukan di dalam zip)
+            - `dtbo.img` — Flashable DTBO image (terpisah, bukan di dalam zip)
             - `ProjectZesT-a23-*.zip` — AnyKernel3 flashable zip (berisi raw `Image` saja)
             - `SHA256SUMS.txt` — SHA-256 verification checksums
           files: |
-            release-files/boot-a23-*.img
-            release-files/dtbo-a23-*.img
-            release-files/ProjectZesT-a23-*.zip
-            release-files/SHA256SUMS.txt
+            dist/boot.img
+            dist/dtbo.img
+            dist/ProjectZesT-a23-*.zip
+            dist/SHA256SUMS.txt

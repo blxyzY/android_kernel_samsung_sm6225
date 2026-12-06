@@ -205,20 +205,20 @@ def build_variant(
     shutil.copy2(image_path, out_image)
     artifacts.append(out_image)
 
-    # Pack boot.img separately (Galaxy A23 header v2)
+    # Pack boot.img separately (exact filename: boot.img)
     if pack_boot:
         boot_img = pack_boot_image(
             image_path=image_path,
-            out_path=dist_dir / f"boot-{device}-{variant_name}-{date_tag}.img",
+            out_path=dist_dir / "boot.img",
             enable_oc=enable_oc,
         )
         artifacts.append(boot_img)
 
-    # Pack dtbo.img separately
+    # Pack dtbo.img separately (exact filename: dtbo.img)
     if pack_dtbo:
         dtbo_img = pack_dtbo_image(
             out_dir=out_dir,
-            out_path=dist_dir / f"dtbo-{device}-{variant_name}-{date_tag}.img",
+            out_path=dist_dir / "dtbo.img",
             device=device,
         )
         artifacts.append(dtbo_img)
@@ -389,7 +389,7 @@ def main() -> int:
             extra_fragments=extra_frags,
             clang_dir=clang_dir,
             out_dir=out_dir / vname if args.all else out_dir,
-            dist_dir=dist_dir,
+            dist_dir=dist_dir / vname if args.all else dist_dir,
             device=args.device,
             jobs=args.jobs,
             clean=args.clean,
