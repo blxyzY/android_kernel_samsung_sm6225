@@ -113,12 +113,6 @@ jobs:
             --ak3 \
             --clean
 
-      - name: Generate SHA256SUMS (${{ matrix.variant }})
-        run: |
-          cd dist
-          sha256sum boot.img dtbo.img ProjectZesT-a23-*.zip > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
       - name: Upload build artifacts (${{ matrix.variant }})
         uses: actions/upload-artifact@v4
         with:
@@ -127,36 +121,55 @@ jobs:
             dist/boot.img
             dist/dtbo.img
             dist/ProjectZesT-a23-*.zip
-            dist/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: Compute per-variant release tag
-        if: ${{ inputs.publish_release != false }}
-        id: rel-tag
-        run: |
-          BASE_TAG="${{ needs.prepare-matrix.outputs.tag }}"
-          if [ "${{ inputs.variant }}" = "all" ] || [ -z "${{ inputs.variant }}" ]; then
-            echo "tag=${BASE_TAG}-${{ matrix.variant }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${BASE_TAG}" >> "$GITHUB_OUTPUT"
-          fi
+  release:
+    needs: [prepare-matrix, build]
+    if: ${{ inputs.publish_release != false }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all variant artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: raw-artifacts
 
-      - name: Publish GitHub Release (${{ matrix.variant }})
-        if: ${{ inputs.publish_release != false }}
+      - name: Assemble single release directory
+        run: |
+          mkdir -p release-files
+          # Collect all AnyKernel3 zips (each uniquely named per variant)
+          find raw-artifacts -name "ProjectZesT-a23-*.zip" -exec cp {} release-files/ \;
+          # Pick exact boot.img & dtbo.img (prefer root when building all, else whichever variant was built)
+          for pref in projectzest-root projectzest-root-oc projectzest-nonroot projectzest-nonroot-oc; do
+            if [ -f "raw-artifacts/${pref}/boot.img" ]; then
+              cp "raw-artifacts/${pref}/boot.img" release-files/boot.img
+              cp "raw-artifacts/${pref}/dtbo.img" release-files/dtbo.img
+              break
+            fi
+          done
+          cd release-files
+          sha256sum boot.img dtbo.img ProjectZesT-a23-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish single GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.rel-tag.outputs.tag }}
-          name: "ProjectZesT Kernel Galaxy A23 (${{ matrix.variant }}) — ${{ steps.rel-tag.outputs.tag }}"
+          tag_name: ${{ needs.prepare-matrix.outputs.tag }}
+          name: "ProjectZesT Kernel Galaxy A23 — ${{ needs.prepare-matrix.outputs.tag }}"
           draft: false
           prerelease: false
           body: |
             ## ProjectZesT Kernel for Samsung Galaxy A23 (SM-A235F/M/N - sm6225)
 
-            **Variant:** `${{ matrix.variant }}`
             **Toolchain:** Neutron Clang `26052026` (`LLVM=1 LLVM_IAS=1`)
             **Branch:** `${{ github.ref_name }}`
             **Commit:** `${{ github.sha }}`
             **ThinLTO:** `${{ inputs.thinlto }}`
+
+            ### Included Variants
+            - `root` — ReSukiSU + SUSFS (SELinux KSU context & DirtySepolicy hardened)
+            - `nonroot` — Clean stock SELinux (no KernelSU / no SUSFS)
+            - `root-oc` — Root + Adreno 610 GPU OC 1250MHz / 1000Hz + TCP BBR
+            - `nonroot-oc` — Non-Root + Adreno 610 GPU OC 1250MHz / 1000Hz + TCP BBR
 
             ### Files
             - `boot.img` — Flashable boot image (terpisah, bukan di dalam zip)
@@ -164,7 +177,7 @@ jobs:
             - `ProjectZesT-a23-*.zip` — AnyKernel3 flashable zip (berisi raw `Image` saja)
             - `SHA256SUMS.txt` — SHA-256 verification checksums
           files: |
-            dist/boot.img
-            dist/dtbo.img
-            dist/ProjectZesT-a23-*.zip
-            dist/SHA256SUMS.txt
+            release-files/boot.img
+            release-files/dtbo.img
+            release-files/ProjectZesT-a23-*.zip
+            release-files/SHA256SUMS.txt
