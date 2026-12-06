@@ -7795,13 +7795,13 @@ Delay 70ms";
 		battery,chg_gpio_full_check = <0>;
 		battery,chg_polarity_full_check = <1>;
 
-		battery,chg_high_temp = <470>;
-		battery,chg_high_temp_recovery = <450>;
+		battery,chg_high_temp = <540>;
+		battery,chg_high_temp_recovery = <510>;
 		battery,chg_input_limit_current = <1000>;
 		battery,chg_charging_limit_current = <1900>;
 
-		battery,dchg_high_temp = <520>;
-		battery,dchg_high_temp_recovery = <460>;
+		battery,dchg_high_temp = <600>;
+		battery,dchg_high_temp_recovery = <560>;
 		battery,dchg_high_batt_temp = <400>;
 		battery,dchg_high_batt_temp_recovery = <380>;
 		battery,dchg_input_limit_current = <1000>;
@@ -7829,9 +7829,9 @@ Delay 70ms";
 
 		battery,ta_alert_wa;
 
-		battery,mix_high_temp = <420>;
+		battery,mix_high_temp = <460>;
 		battery,mix_high_chg_temp = <500>;
-		battery,mix_high_temp_recovery = <390>;
+		battery,mix_high_temp_recovery = <430>;
 
 		/* battery,usb_conn_slope_avg = <9>; */
 
