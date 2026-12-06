@@ -1,4 +1,4 @@
-name: Build SolsticeKernel (Galaxy A23)
+name: Build ProjectZesT Kernel (Galaxy A23)
 
 on:
   workflow_dispatch:
@@ -51,7 +51,7 @@ jobs:
           if [ -n "${{ inputs.release_tag }}" ]; then
             echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=Solstice-a23-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+            echo "tag=ProjectZesT-a23-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -62,7 +62,7 @@ jobs:
       matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
 
     steps:
-      - name: Checkout SolsticeKernel
+      - name: Checkout ProjectZesT Kernel
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -94,7 +94,7 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
 
-      - name: Build SolsticeKernel (${{ matrix.variant }})
+      - name: Build ProjectZesT (${{ matrix.variant }})
         run: |
           ARGS=""
           case "${{ matrix.variant }}" in
@@ -116,11 +116,11 @@ jobs:
       - name: Upload build artifacts (${{ matrix.variant }})
         uses: actions/upload-artifact@v4
         with:
-          name: solstice-${{ matrix.variant }}
+          name: projectzest-${{ matrix.variant }}
           path: |
             dist/boot-a23-*.img
             dist/dtbo-a23-*.img
-            dist/SolsticeKernel-a23-*.zip
+            dist/ProjectZesT-a23-*.zip
           if-no-files-found: error
 
   release:
@@ -137,18 +137,18 @@ jobs:
       - name: Generate SHA256SUMS
         run: |
           cd release-files
-          sha256sum boot-a23-*.img dtbo-a23-*.img SolsticeKernel-a23-*.zip > SHA256SUMS.txt
+          sha256sum boot-a23-*.img dtbo-a23-*.img ProjectZesT-a23-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-matrix.outputs.tag }}
-          name: "SolsticeKernel Galaxy A23 — ${{ needs.prepare-matrix.outputs.tag }}"
+          name: "ProjectZesT Kernel Galaxy A23 — ${{ needs.prepare-matrix.outputs.tag }}"
           draft: false
           prerelease: false
           body: |
-            ## SolsticeKernel for Samsung Galaxy A23 (SM-A235F/M/N - sm6225)
+            ## ProjectZesT Kernel for Samsung Galaxy A23 (SM-A235F/M/N - sm6225)
 
             **Toolchain:** Neutron Clang `26052026` (`LLVM=1 LLVM_IAS=1`)
             **Branch:** `${{ github.ref_name }}`
@@ -164,10 +164,10 @@ jobs:
             ### Files
             - `boot-a23-*.img` — Flashable boot image (terpisah, bukan di dalam zip)
             - `dtbo-a23-*.img` — Flashable DTBO image (terpisah, bukan di dalam zip)
-            - `SolsticeKernel-a23-*.zip` — AnyKernel3 flashable zip (berisi raw `Image` saja)
+            - `ProjectZesT-a23-*.zip` — AnyKernel3 flashable zip (berisi raw `Image` saja)
             - `SHA256SUMS.txt` — SHA-256 verification checksums
           files: |
             release-files/boot-a23-*.img
             release-files/dtbo-a23-*.img
-            release-files/SolsticeKernel-a23-*.zip
+            release-files/ProjectZesT-a23-*.zip
             release-files/SHA256SUMS.txt
