@@ -168,8 +168,8 @@ jobs:
             ### Included Variants
             - `root` — ReSukiSU + SUSFS (SELinux KSU context & DirtySepolicy hardened)
             - `nonroot` — Clean stock SELinux (no KernelSU / no SUSFS)
-            - `root-oc` — Root + Adreno 610 GPU OC 1200MHz / 1000Hz + TCP BBR
-            - `nonroot-oc` — Non-Root + Adreno 610 GPU OC 1200MHz / 1000Hz + TCP BBR
+            - `root-oc` — Root + Adreno 610 GPU OC 1150MHz / 1000Hz + TCP BBR
+            - `nonroot-oc` — Non-Root + Adreno 610 GPU OC 1150MHz / 1000Hz + TCP BBR
 
             ### Files
             - `boot.img` — Flashable boot image (terpisah, bukan di dalam zip)
