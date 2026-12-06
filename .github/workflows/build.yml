@@ -1,0 +1,170 @@
+name: Build SolsticeKernel (Galaxy A23)
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Kernel variant to build"
+        type: choice
+        default: "all"
+        options:
+          - all
+          - root
+          - nonroot
+          - root-oc
+          - nonroot-oc
+      thinlto:
+        description: "Enable Clang ThinLTO"
+        type: boolean
+        default: false
+      publish_release:
+        description: "Upload boot.img & AnyKernel3 zips to GitHub Release"
+        type: boolean
+        default: true
+      release_tag:
+        description: "Custom release tag (leave empty for auto date tag)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  prepare-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      tag: ${{ steps.set-tag.outputs.tag }}
+    steps:
+      - name: Compute build matrix
+        id: set-matrix
+        run: |
+          if [ "${{ inputs.variant }}" = "all" ] || [ -z "${{ inputs.variant }}" ]; then
+            echo 'matrix={"variant":["root","nonroot","root-oc","nonroot-oc"]}' >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix={\"variant\":[\"${{ inputs.variant }}\"]}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compute release tag
+        id: set-tag
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=Solstice-a23-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare-matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
+
+    steps:
+      - name: Checkout SolsticeKernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio flex \
+            libelf-dev libssl-dev python3 wget zstd zip xz-utils \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Cache Neutron Clang 26052026
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/neutron-clang
+          key: neutron-clang-26052026
+
+      - name: Download & extract Neutron Clang 26052026
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p neutron-clang
+          wget -q https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/26052026/neutron-clang-26052026.tar.zst
+          tar --zstd -xf neutron-clang-26052026.tar.zst -C neutron-clang
+          rm -f neutron-clang-26052026.tar.zst
+
+      - name: Clone AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+
+      - name: Build SolsticeKernel (${{ matrix.variant }})
+        run: |
+          ARGS=""
+          case "${{ matrix.variant }}" in
+            root)       ARGS="--root" ;;
+            nonroot)    ARGS="--nonroot" ;;
+            root-oc)    ARGS="--root --overclock" ;;
+            nonroot-oc) ARGS="--nonroot --overclock" ;;
+          esac
+          if [ "${{ inputs.thinlto }}" = "true" ]; then
+            ARGS="$ARGS --thinlto"
+          fi
+          python3 build.py $ARGS \
+            --clang-dir "${{ github.workspace }}/neutron-clang" \
+            --pack-boot \
+            --ak3 \
+            --clean
+
+      - name: Upload build artifacts (${{ matrix.variant }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: solstice-${{ matrix.variant }}
+          path: |
+            dist/boot-a23-*.img
+            dist/SolsticeKernel-a23-*.zip
+            dist/Image-a23-*
+          if-no-files-found: error
+
+  release:
+    needs: [prepare-matrix, build]
+    if: ${{ inputs.publish_release != false }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all variant artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd release-files
+          sha256sum boot-a23-*.img SolsticeKernel-a23-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare-matrix.outputs.tag }}
+          name: "SolsticeKernel Galaxy A23 — ${{ needs.prepare-matrix.outputs.tag }}"
+          draft: false
+          prerelease: false
+          body: |
+            ## SolsticeKernel for Samsung Galaxy A23 (SM-A235F/M/N - sm6225)
+
+            **Toolchain:** Neutron Clang `26052026` (`LLVM=1 LLVM_IAS=1`)
+            **Branch:** `${{ github.ref_name }}`
+            **Commit:** `${{ github.sha }}`
+            **ThinLTO:** `${{ inputs.thinlto }}`
+
+            ### Included Variants
+            - `root` — KernelSU + SUSFS (SELinux KSU context & DirtySepolicy hardened)
+            - `nonroot` — Clean stock SELinux (no KernelSU / no SUSFS)
+            - `root-oc` — Root + Overclock / 1000Hz Performance + TCP BBR
+            - `nonroot-oc` — Non-Root + Overclock / 1000Hz Performance + TCP BBR
+
+            ### Files
+            - `boot-a23-*.img` — Flashable via Odin / Fastboot / Recovery (boot partition)
+            - `SolsticeKernel-a23-*.zip` — AnyKernel3 flashable zip
+            - `SHA256SUMS.txt` — SHA-256 verification checksums
+          files: |
+            release-files/boot-a23-*.img
+            release-files/SolsticeKernel-a23-*.zip
+            release-files/SHA256SUMS.txt

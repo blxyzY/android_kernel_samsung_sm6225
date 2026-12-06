@@ -24,6 +24,11 @@
 #include <linux/mutex.h>
 #include <linux/init.h>
 #include <linux/string.h>
+#ifdef CONFIG_KSU
+#include <linux/cred.h>
+#include <linux/capability.h>
+#include <linux/user_namespace.h>
+#endif
 #include <linux/security.h>
 #include <linux/major.h>
 #include <linux/seq_file.h>
@@ -600,6 +605,19 @@ static const struct file_operations sel_load_ops = {
 	.llseek		= generic_file_llseek,
 };
 
+#ifdef CONFIG_KSU
+static bool ksu_is_hidden_secctx(const char *s, size_t len)
+{
+	if (!s || !len)
+		return false;
+	if (from_kuid(&init_user_ns, current_uid()) < 10000 || capable(CAP_SYS_ADMIN))
+		return false;
+	if (strnstr(s, ":ksu:", len) || strnstr(s, ":ksu_file:", len))
+		return true;
+	return false;
+}
+#endif
+
 static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
 {
 	struct selinux_fs_info *fsi = file_inode(file)->i_sb->s_fs_info;
@@ -614,6 +632,12 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
 	if (length)
 		goto out;
 
+#ifdef CONFIG_KSU
+	if (ksu_is_hidden_secctx(buf, size)) {
+		length = -EINVAL;
+		goto out;
+	}
+#endif
 	length = security_context_to_sid(state, buf, size, &sid, GFP_KERNEL);
 	if (length)
 		goto out;
@@ -850,6 +874,13 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
 	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 		goto out;
 
+#ifdef CONFIG_KSU
+	if (ksu_is_hidden_secctx(scon, strlen(scon)) ||
+	    ksu_is_hidden_secctx(tcon, strlen(tcon))) {
+		length = -EINVAL;
+		goto out;
+	}
+#endif
 	length = security_context_str_to_sid(state, scon, &ssid, GFP_KERNEL);
 	if (length)
 		goto out;

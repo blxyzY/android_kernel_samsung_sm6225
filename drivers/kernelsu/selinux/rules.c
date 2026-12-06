@@ -242,7 +242,24 @@ void apply_kernelsu_rules()
     // Create unconstrained file type
     ksu_type(db, KERNEL_SU_FILE, "file_type");
     ksu_typeattribute(db, KERNEL_SU_FILE, "mlstrustedobject");
-    ksu_allow(db, "domain", KERNEL_SU_FILE, ALL, ALL);
+    // Restrict ksu_file access to privileged system domains only (never untrusted_app)
+    ksu_allow(db, KERNEL_SU_DOMAIN, KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "init", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "kernel", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "su", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "system_server", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "vold", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "zygote", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "installd", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "shell", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "vendor_init", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "adbd", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "ueventd", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "servicemanager", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "hwservicemanager", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "logd", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "lmkd", KERNEL_SU_FILE, ALL, ALL);
+    ksu_allow(db, "surfaceflinger", KERNEL_SU_FILE, ALL, ALL);
 
     // allow all!
     ksu_allow(db, KERNEL_SU_DOMAIN, ALL, ALL, ALL);

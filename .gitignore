@@ -142,3 +142,10 @@ Android.bp
 
 # Ignoring out dir
 /out/
+
+# Track GitHub Actions workflows
+!.github/
+!.github/**
+
+__pycache__/
+*.pyc

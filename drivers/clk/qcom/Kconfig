@@ -625,6 +625,15 @@ config SM_GPUCC_KHAJE
 	 KHAJE devices.
 	 Say Y if you want to support graphics controller devices.
 
+
+config SOLSTICE_GPU_OC
+	bool "Overclock Adreno 610 GPU up to 1250 MHz (SM6225/khaje)"
+	depends on SM_GPUCC_KHAJE
+	default n
+	help
+	  Adds 1200 MHz and 1250 MHz GPU frequency steps to gpu_cc_gx_gfx3d_clk_src
+	  on Snapdragon 680 (SM6225/khaje) for use with the overclocked DTB.
+
 config SM_DISPCC_KHAJE
 	tristate "KHAJE Display Clock Controller"
 	select SM_GCC_KHAJE
