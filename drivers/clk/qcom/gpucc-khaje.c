@@ -207,7 +207,6 @@ static const struct freq_tbl ftbl_gpu_cc_gx_gfx3d_clk_src[] = {
 	F(1114800000, P_GPU_CC_PLL0_OUT_MAIN, 1, 0, 0),
 #ifdef CONFIG_SOLSTICE_GPU_OC
 	F(1200000000, P_GPU_CC_PLL0_OUT_MAIN, 1, 0, 0),
-	F(1250000000, P_GPU_CC_PLL0_OUT_MAIN, 1, 0, 0),
 #endif
 	{ }
 };
@@ -233,7 +232,7 @@ static struct clk_rcg2 gpu_cc_gx_gfx3d_clk_src = {
 			[VDD_NOMINAL] = 785088000,
 			[VDD_HIGH] = 1025088000,
 #ifdef CONFIG_SOLSTICE_GPU_OC
-			[VDD_HIGH_L1] = 1250000000},
+			[VDD_HIGH_L1] = 1200000000},
 #else
 			[VDD_HIGH_L1] = 1114800000},
 #endif
