@@ -93,7 +93,7 @@ static unsigned int adreno_ft_regs_default[] = {
 int adreno_wake_nice = -7;
 
 /* Number of milliseconds to stay active active after a wake on touch */
-unsigned int adreno_wake_timeout = 250;
+unsigned int adreno_wake_timeout = 150;
 
 void adreno_reglist_write(struct adreno_device *adreno_dev,
 		const struct adreno_reglist *list, u32 count)

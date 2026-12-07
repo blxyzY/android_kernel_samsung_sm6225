@@ -162,8 +162,8 @@ jobs:
             **ThinLTO:** `${{ inputs.thinlto }}`
 
             ### Included Variants
-            - `root` — ReSukiSU + SUSFS + 1000Hz / 90Hz GPU Rendering Boost + TCP BBR
-            - `nonroot` — Clean stock SELinux + 1000Hz / 90Hz GPU Rendering Boost + TCP BBR
+            - `root` — ReSukiSU + SUSFS + 300Hz Battery-Balanced / 90Hz GPU Rendering Boost + TCP BBR
+            - `nonroot` — Clean stock SELinux + 300Hz Battery-Balanced / 90Hz GPU Rendering Boost + TCP BBR
 
             ### Files
             - `boot.img` — Flashable boot image (terpisah, bukan di dalam zip)
