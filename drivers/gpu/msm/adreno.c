@@ -93,7 +93,7 @@ static unsigned int adreno_ft_regs_default[] = {
 int adreno_wake_nice = -7;
 
 /* Number of milliseconds to stay active active after a wake on touch */
-unsigned int adreno_wake_timeout = 100;
+unsigned int adreno_wake_timeout = 250;
 
 void adreno_reglist_write(struct adreno_device *adreno_dev,
 		const struct adreno_reglist *list, u32 count)
@@ -1053,6 +1053,10 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev,
 		level->bus_max = level->bus_freq;
 		kgsl_of_property_read_ddrtype(child,
 			"qcom,bus-max", &level->bus_max);
+
+		/* Keep max DDR/bus bandwidth floor on top 2 GPU levels for 90Hz rendering */
+		if (index <= 1 && level->bus_max > level->bus_min)
+			level->bus_min = level->bus_max;
 	}
 
 	return 0;

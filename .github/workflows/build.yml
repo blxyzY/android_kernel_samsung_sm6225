@@ -11,8 +11,6 @@ on:
           - all
           - root
           - nonroot
-          - root-oc
-          - nonroot-oc
       thinlto:
         description: "Enable Clang ThinLTO"
         type: boolean
@@ -40,7 +38,7 @@ jobs:
         id: set-matrix
         run: |
           if [ "${{ inputs.variant }}" = "all" ] || [ -z "${{ inputs.variant }}" ]; then
-            echo 'matrix={"variant":["root","nonroot","root-oc","nonroot-oc"]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"variant":["root","nonroot"]}' >> "$GITHUB_OUTPUT"
           else
             echo "matrix={\"variant\":[\"${{ inputs.variant }}\"]}" >> "$GITHUB_OUTPUT"
           fi
@@ -98,10 +96,8 @@ jobs:
         run: |
           ARGS=""
           case "${{ matrix.variant }}" in
-            root)       ARGS="--root" ;;
-            nonroot)    ARGS="--nonroot" ;;
-            root-oc)    ARGS="--root --overclock" ;;
-            nonroot-oc) ARGS="--nonroot --overclock" ;;
+            root)    ARGS="--root" ;;
+            nonroot) ARGS="--nonroot" ;;
           esac
           if [ "${{ inputs.thinlto }}" = "true" ]; then
             ARGS="$ARGS --thinlto"
@@ -139,7 +135,7 @@ jobs:
           # Collect all AnyKernel3 zips (each uniquely named per variant)
           find raw-artifacts -name "ProjectZesT-a23-*.zip" -exec cp {} release-files/ \;
           # Pick exact boot.img & dtbo.img (prefer root when building all, else whichever variant was built)
-          for pref in projectzest-root projectzest-root-oc projectzest-nonroot projectzest-nonroot-oc; do
+          for pref in projectzest-root projectzest-nonroot; do
             if [ -f "raw-artifacts/${pref}/boot.img" ]; then
               cp "raw-artifacts/${pref}/boot.img" release-files/boot.img
               cp "raw-artifacts/${pref}/dtbo.img" release-files/dtbo.img
@@ -166,10 +162,8 @@ jobs:
             **ThinLTO:** `${{ inputs.thinlto }}`
 
             ### Included Variants
-            - `root` — ReSukiSU + SUSFS (SELinux KSU context & DirtySepolicy hardened)
-            - `nonroot` — Clean stock SELinux (no KernelSU / no SUSFS)
-            - `root-oc` — Root + Adreno 610 GPU OC 1114.8MHz / 1000Hz + TCP BBR
-            - `nonroot-oc` — Non-Root + Adreno 610 GPU OC 1114.8MHz / 1000Hz + TCP BBR
+            - `root` — ReSukiSU + SUSFS + 1000Hz / 90Hz GPU Rendering Boost + TCP BBR
+            - `nonroot` — Clean stock SELinux + 1000Hz / 90Hz GPU Rendering Boost + TCP BBR
 
             ### Files
             - `boot.img` — Flashable boot image (terpisah, bukan di dalam zip)
