@@ -269,7 +269,29 @@ def pack_boot_image(*, image_path: Path, out_path: Path, enable_oc: bool = False
         "--output", str(out_path),
     ]
     run(cmd)
+    sign_image_avb(out_path, partition_name="boot", partition_size=100663296)
     return out_path
+
+
+def sign_image_avb(image_path: Path, *, partition_name: str, partition_size: int) -> None:
+    avbtool = KERNEL_DIR / "mkbootimg" / "avbtool.py"
+    avb_key = KERNEL_DIR / "mkbootimg" / "testkey_rsa4096.pem"
+    for req in (avbtool, avb_key):
+        if not req.is_file():
+            raise FileNotFoundError(f"Required AVB asset missing: {req}")
+
+    cmd = [
+        sys.executable,
+        str(avbtool),
+        "add_hash_footer",
+        "--image", str(image_path),
+        "--partition_size", str(partition_size),
+        "--partition_name", partition_name,
+        "--hash_algorithm", "sha256",
+        "--algorithm", "SHA256_RSA4096",
+        "--key", str(avb_key),
+    ]
+    run(cmd)
 
 
 def pack_dtbo_image(*, out_dir: Path, out_path: Path, device: str) -> Path:
@@ -279,6 +301,11 @@ def pack_dtbo_image(*, out_dir: Path, out_path: Path, device: str) -> Path:
 
     dts_samsung = out_dir / "arch" / "arm64" / "boot" / "dts" / "samsung"
     dtbo_files = sorted(dts_samsung.rglob(f"{device}_*.dtbo"))
+    # Include Samsung system-update overlay (5th entry in stock SM-A235F dtbo.img)
+    spu_overlays = sorted(dts_samsung.rglob("khaje-sec-system-update-overlay.dtbo"))
+    for spu in spu_overlays:
+        if spu not in dtbo_files:
+            dtbo_files.append(spu)
     if not dtbo_files:
         dtbo_files = sorted(dts_samsung.rglob("*.dtbo"))
     if not dtbo_files:
@@ -293,6 +320,7 @@ def pack_dtbo_image(*, out_dir: Path, out_path: Path, device: str) -> Path:
         *[str(p) for p in dtbo_files],
     ]
     run(cmd)
+    sign_image_avb(out_path, partition_name="dtbo", partition_size=8388608)
     return out_path
 
 
