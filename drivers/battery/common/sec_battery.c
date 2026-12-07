@@ -1046,14 +1046,14 @@ __visible_for_testing bool sec_bat_change_vbus(struct sec_battery_info *battery,
 
 	if (battery->pdata->chg_thm_info.check_type == SEC_BATTERY_TEMP_CHECK_NONE ||
 			battery->store_mode ||
-			((battery->siop_level == 80) && is_wired_type(battery->cable_type)))
+			((battery->siop_level >= 50) && is_wired_type(battery->cable_type)))
 		return false;
 	if (!sec_bat_change_vbus_condition(ct, evt))
 		return false;
 
 	s_idx = sec_bat_chk_siop_scenario_idx(battery, battery->siop_level);
 
-	if ((siop_level >= 100) ||
+	if ((siop_level >= 50) ||
 		sec_bat_chk_siop_skip_scenario(battery,
 			battery->cable_type, battery->wire_status, s_idx))
 		sec_vote(battery->iv_vote, VOTER_SIOP, false, 0);
@@ -3900,7 +3900,7 @@ static void sec_bat_siop_level_work(struct work_struct *work)
 
 	if (sec_bat_chk_siop_skip_scenario(battery,
 			battery->cable_type, battery->wire_status, scenario_idx) ||
-			(battery->siop_level >= 80)) {
+			(battery->siop_level >= 70)) {
 #if defined(CONFIG_SUPPORT_HV_CTRL)
 		sec_vote(battery->iv_vote, VOTER_SIOP, false, 0);
 #endif
