@@ -104,7 +104,7 @@ bool sec_bat_check_step_charging(struct sec_battery_info *battery)
 		battery->pdata->step_chg_cond[0][0] = battery->test_step_condition;
 #endif
 
-	if (battery->siop_level < 100 || battery->lcd_status)
+	if (battery->siop_level < 50)
 		lcd_status = 1;
 	else
 		lcd_status = 0;
@@ -332,7 +332,7 @@ bool sec_bat_check_wpc_step_charging(struct sec_battery_info *battery)
 		battery->pdata->wpc_step_chg_cond[0][0] = battery->test_step_condition;
 #endif
 
-	if (battery->siop_level < 100 || battery->lcd_status)
+	if (battery->siop_level < 50)
 		lcd_status = 1;
 	else
 		lcd_status = 0;
@@ -544,7 +544,7 @@ bool sec_bat_check_dc_step_charging(struct sec_battery_info *battery)
 		while (step_soc < battery->dc_step_chg_step - 1) {
 			soc_condition = battery->pdata->dc_step_chg_cond_soc[age_step][step_soc];
 			if (battery->step_chg_status >= 0 &&
-				(battery->siop_level < 100 || battery->lcd_status)) {
+				(battery->siop_level < 50)) {
 				soc_condition += DIRECT_CHARGING_FORCE_SOC_MARGIN;
 				force_change_step = true;
 			}
@@ -617,7 +617,7 @@ bool sec_bat_check_dc_step_charging(struct sec_battery_info *battery)
 			pr_info("%s : dc no charging status = %d\n", __func__, val.intval);
 			battery->dc_step_chg_iin_cnt = 0;
 			return false;
-		} else if (battery->siop_level >= 100 && !battery->lcd_status) {
+		} else if (battery->siop_level >= 50) {
 			val.intval = SEC_BATTERY_IIN_MA;
 			psy_do_property(battery->pdata->charger_name, get,
 					POWER_SUPPLY_EXT_PROP_MEASURE_INPUT, val);
@@ -656,7 +656,7 @@ bool sec_bat_check_dc_step_charging(struct sec_battery_info *battery)
 			pr_info("%s : dc no charging status = %d\n", __func__, val.intval);
 			battery->dc_step_chg_iin_cnt = 0;
 			return false;
-		} else if (battery->siop_level >= 100 && !battery->lcd_status) {
+		} else if (battery->siop_level >= 50) {
 			int current_now, current_avg;
 
 			val.intval = SEC_BATTERY_CURRENT_MA;
@@ -720,7 +720,7 @@ check_dc_step_change:
 			(STEP_CHARGING_CONDITION_INPUT_CURRENT | STEP_CHARGING_CONDITION_FG_CURRENT)) &&
 			(battery->step_chg_status >= 0)) {
 			if ((battery->dc_step_chg_iin_cnt < battery->pdata->dc_step_chg_iin_check_cnt) &&
-				(battery->siop_level >= 100 && !battery->lcd_status) && !force_step_soc) {
+				(battery->siop_level >= 50) && !force_step_soc) {
 				pr_info("%s : keep step(%d), curr_cnt(%d/%d)\n",
 					__func__, battery->step_chg_status,
 					battery->dc_step_chg_iin_cnt, battery->pdata->dc_step_chg_iin_check_cnt);

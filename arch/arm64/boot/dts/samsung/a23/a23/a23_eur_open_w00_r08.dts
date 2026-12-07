@@ -8325,7 +8325,7 @@ Delay 70ms";
 		battery,mix_high_chg_temp = <560>;
 		battery,mix_high_temp_recovery = <430>;
 
-		battery,max_charging_current = <2800>;
+		battery,max_charging_current = <3450>;
 		battery,max_charging_charge_power = <25000>; /* 25W */
 
 		/* cycle, chg_float_voltage, recharge_condition_vcell, full_condition_vcell, full_condition_soc, step charging condition */
@@ -8337,15 +8337,15 @@ Delay 70ms";
 
 		/* direct step charging option */
 		battery,dc_step_chg_type = <0xE9>;
-		battery,dc_step_chg_charge_power = <22000>;
+		battery,dc_step_chg_charge_power = <25000>;
 		battery,dc_step_chg_step = <3>;
 		battery,dc_step_chg_cond_v_margin = <40>; /* mV */
 		battery,dc_step_chg_cond_vol = <4000 4180 4380>; /* STEP_CHARGING_CONDITION_VOLTAGE */
 		battery,dc_step_chg_cond_iin = <1900 1725 0>; /* STEP_CHARGING_CONDITION_INPUT_CURRENT */
 		battery,dc_step_chg_iin_check_cnt = <3>;
-		battery,dc_step_chg_cond_soc = <33 70 100>; /* STEP_CHARGING_CONDITION_SOC */
+		battery,dc_step_chg_cond_soc = <50 80 100>; /* STEP_CHARGING_CONDITION_SOC */
 		battery,dc_step_chg_val_vfloat = <4000 4180 4380>; /* STEP_CHARGING_CONDITION_FLOAT_VOLTAGE */
-		battery,dc_step_chg_val_iout = <4000 3800 3450>;
+		battery,dc_step_chg_val_iout = <4800 4200 3600>;
 
 		battery,enable_sysovlo_irq;
 		battery,enable_noise_wa;
