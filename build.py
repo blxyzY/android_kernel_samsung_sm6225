@@ -295,21 +295,27 @@ def sign_image_avb(image_path: Path, *, partition_name: str, partition_size: int
 
 
 def pack_dtbo_image(*, out_dir: Path, out_path: Path, device: str) -> Path:
+    # SolsticeKernel ships prebuilt boot/dtb (no vendor/qcom/khaje*.dtsi in tree),
+    # so use the prebuilt 5-entry SM-A235F patched DTBO (r00/r01/r08/r09 + SPU)
+    # when present instead of falling back to a single-entry SPU-only overlay.
+    prebuilt_dtbo = KERNEL_DIR / "boot" / "dtbo.img"
+    if prebuilt_dtbo.is_file():
+        shutil.copy2(prebuilt_dtbo, out_path)
+        sign_image_avb(out_path, partition_name="dtbo", partition_size=8388608)
+        return out_path
+
     mkdtboimg = KERNEL_DIR / "mkbootimg" / "mkdtboimg.py"
     if not mkdtboimg.is_file():
         raise FileNotFoundError(f"Required mkdtboimg tool missing: {mkdtboimg}")
 
     dts_samsung = out_dir / "arch" / "arm64" / "boot" / "dts" / "samsung"
     dtbo_files = sorted(dts_samsung.rglob(f"{device}_*.dtbo"))
-    # Include Samsung system-update overlay (5th entry in stock SM-A235F dtbo.img)
+    if not dtbo_files:
+        raise FileNotFoundError(f"No compiled {device}_*.dtbo files found under {dts_samsung}")
     spu_overlays = sorted(dts_samsung.rglob("khaje-sec-system-update-overlay.dtbo"))
     for spu in spu_overlays:
         if spu not in dtbo_files:
             dtbo_files.append(spu)
-    if not dtbo_files:
-        dtbo_files = sorted(dts_samsung.rglob("*.dtbo"))
-    if not dtbo_files:
-        raise FileNotFoundError(f"No compiled .dtbo files found under {dts_samsung}")
 
     cmd = [
         sys.executable,
