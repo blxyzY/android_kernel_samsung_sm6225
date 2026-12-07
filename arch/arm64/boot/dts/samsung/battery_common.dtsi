@@ -44,7 +44,7 @@
 		battery,overheatlimit_threshold = <700>;
 		battery,overheatlimit_recovery = <680>;
 		battery,wire_warm_overheat_thresh = <500>;
-		battery,wire_normal_warm_thresh = <420>;
+		battery,wire_normal_warm_thresh = <450>;
 		battery,wire_cool1_normal_thresh = <180>;
 		battery,wire_cool2_cool1_thresh = <150>;
 		battery,wire_cool3_cool2_thresh = <50>;
@@ -60,7 +60,7 @@
 		battery,tx_low_threshold = <0>;
 		battery,tx_low_recovery = <50>;
 
-		battery,wire_warm_current = <1573>;	/* 0.36C */
+		battery,wire_warm_current = <2400>;	/* 0.36C */
 		battery,wire_cool1_current = <3146>;	/* 0.72C */
 		battery,wire_cool2_current = <1048>;	/* 0.24C */
 		battery,wire_cool3_current = <437>;	/* 0.1C */
@@ -77,15 +77,15 @@
 
 		battery,chg_high_temp = <540>;
 		battery,chg_high_temp_recovery = <510>;
-		battery,chg_input_limit_current = <1000>;
-		battery,chg_charging_limit_current = <1900>;
+		battery,chg_input_limit_current = <1500>;
+		battery,chg_charging_limit_current = <2600>;
 
 		battery,dchg_high_temp = <600>;
 		battery,dchg_high_temp_recovery = <560>;
-		battery,dchg_high_batt_temp = <400>;
-		battery,dchg_high_batt_temp_recovery = <380>;
-		battery,dchg_input_limit_current = <1000>;
-		battery,dchg_charging_limit_current = <2000>;
+		battery,dchg_high_batt_temp = <440>;
+		battery,dchg_high_batt_temp_recovery = <415>;
+		battery,dchg_input_limit_current = <1600>;
+		battery,dchg_charging_limit_current = <2800>;
 
 		battery,wpc_temp_control_source = <TEMP_CONTROL_SOURCE_BAT_THM>;
 		battery,wpc_high_temp = <400>;
@@ -110,7 +110,7 @@
 		battery,ta_alert_wa;
 
 		battery,mix_high_temp = <460>;
-		battery,mix_high_chg_temp = <500>;
+		battery,mix_high_chg_temp = <560>;
 		battery,mix_high_temp_recovery = <430>;
 
 		/* battery,usb_conn_slope_avg = <9>; */
@@ -144,13 +144,13 @@
 		battery,swelling_high_rechg_voltage = <4000>;
 		/*battery,swelling_low_rechg_voltage = FV - 150mA set when variable is parsed */
 
-		battery,siop_icl = <1200>;
-		battery,siop_fcc = <1800>;
-		battery,siop_hv_icl = <700>;
-		battery,siop_hv_icl_2nd = <550>;
-		battery,siop_hv_fcc = <1800>;
-		battery,siop_apdo_icl = <1000>;
-		battery,siop_apdo_fcc = <2000>;
+		battery,siop_icl = <1800>;
+		battery,siop_fcc = <2600>;
+		battery,siop_hv_icl = <1400>;
+		battery,siop_hv_icl_2nd = <1100>;
+		battery,siop_hv_fcc = <2600>;
+		battery,siop_apdo_icl = <1800>;
+		battery,siop_apdo_fcc = <3200>;
 
 		battery,siop_wpc_icl = <600>;
 		battery,siop_wpc_fcc = <1000 500 100>; /* siop_level 70 10 0 */
@@ -160,7 +160,7 @@
 		battery,store_mode_buckoff;
 
 		/* trig, recov */
-		battery,temp_table_LRP_45W = <385 365>;
+		battery,temp_table_LRP_45W = <435 410>;
 
 		battery,rp_current_rp1 = <500>;
 		battery,rp_current_rp2 = <1500>;
@@ -559,13 +559,13 @@
 
 		battery,temp_check_count = <1>;
 		battery,wire_warm_overheat_thresh = <500>;
-		battery,wire_normal_warm_thresh = <420>;
+		battery,wire_normal_warm_thresh = <450>;
 		battery,wire_cool1_normal_thresh = <180>;
 		battery,wire_cool2_cool1_thresh = <150>;
 		battery,wire_cool3_cool2_thresh = <50>;
 		battery,wire_cold_cool3_thresh = <0>;
 
-		battery,wire_warm_current = <1700>;	/* 0.36C */
+		battery,wire_warm_current = <2400>;	/* 0.36C */
 		battery,wire_cool1_current = <2800>;	/* 0.72C */
 		battery,wire_cool2_current = <1150>;	/* 0.24C */
 		battery,wire_cool3_current = <450>;	/* 0.1C */
@@ -595,14 +595,14 @@
 		battery,siop_call_cv_current = <330>;
 		battery,siop_call_cc_current = <330>;
 
-		battery,siop_apdo_input_limit_current = <1200>;
-		battery,siop_apdo_charging_limit_current = <2000>;
+		battery,siop_apdo_input_limit_current = <1800>;
+		battery,siop_apdo_charging_limit_current = <3200>;
 
 		battery,ttf_hv_charge_current = <2430>;
 		battery,ttf_dc25_charge_current = <3450>;
 
 		battery,mix_high_temp = <460>;
-		battery,mix_high_chg_temp = <500>;
+		battery,mix_high_chg_temp = <560>;
 		battery,mix_high_temp_recovery = <430>;
 
 		battery,max_charging_current = <2800>;
