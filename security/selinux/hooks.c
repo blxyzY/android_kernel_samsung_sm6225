@@ -6351,9 +6351,9 @@ static int selinux_setprocattr(const char *name, void *value, size_t size)
 			size--;
 		}
 #ifdef CONFIG_KSU
-		if (from_kuid(&init_user_ns, current_uid()) >= 10000 &&
-		    !capable(CAP_SYS_ADMIN) &&
-		    (strnstr(str, ":ksu:", size) || strnstr(str, ":ksu_file:", size)))
+		if ((strnstr(str, ":ksu:", size) || strnstr(str, ":ksu_file:", size)) &&
+		    from_kuid(&init_user_ns, current_uid()) >= 10000 &&
+		    !capable(CAP_SYS_ADMIN))
 			return -EINVAL;
 #endif
 		error = security_context_to_sid(&selinux_state, value, size,

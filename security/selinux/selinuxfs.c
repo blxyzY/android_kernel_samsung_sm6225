@@ -610,11 +610,11 @@ static bool ksu_is_hidden_secctx(const char *s, size_t len)
 {
 	if (!s || !len)
 		return false;
+	if (!strnstr(s, ":ksu:", len) && !strnstr(s, ":ksu_file:", len))
+		return false;
 	if (from_kuid(&init_user_ns, current_uid()) < 10000 || capable(CAP_SYS_ADMIN))
 		return false;
-	if (strnstr(s, ":ksu:", len) || strnstr(s, ":ksu_file:", len))
-		return true;
-	return false;
+	return true;
 }
 #endif
 
