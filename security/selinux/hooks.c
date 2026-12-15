@@ -6384,6 +6384,11 @@ static int selinux_setprocattr(const char *name, void *value, size_t size)
 		}
 		if (error)
 			return error;
+	} else if (size && str[0] == '\n' && !strcmp(name, "current")) {
+		u32 dummy_sid = 0;
+
+		security_context_to_sid(&selinux_state, value, size,
+					&dummy_sid, GFP_KERNEL);
 	}
 
 	new = prepare_creds();
