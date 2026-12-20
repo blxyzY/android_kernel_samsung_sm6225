@@ -1,0 +1,33 @@
+name: Apply SUSFS 2.4.0
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download patch
+        run: wget -q https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Build_2nd/mainline/Patches/Patch/susfs_patch_to_4.19.patch
+      - name: Apply patch
+        run: |
+          patch -p1 --no-backup-if-mismatch < susfs_patch_to_4.19.patch 2>&1 | tee patch.log || true
+          rm -f susfs_patch_to_4.19.patch
+          find . -name '*.rej' | tee rej-list.txt
+      - name: Save logs and rejects
+        uses: actions/upload-artifact@v4
+        with:
+          name: patch-results
+          path: |
+            patch.log
+            rej-list.txt
+            **/*.rej
+      - name: Commit to new branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -b susfs-2.4.0
+          git add -A
+          git reset -q -- patch.log rej-list.txt '*.rej'
+          git commit -m "Apply SUSFS v2.4.0 patch (4.19)"
+          git push origin susfs-2.4.0
