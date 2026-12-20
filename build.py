@@ -109,8 +109,8 @@ def build_variant(
     localversion: str | None,
 ) -> list[Path]:
     print("\n" + "=" * 68)
-    print(f" Building ProjectZesT [{variant_name}] for {device}")
-    print(f"   Root (KSU+SUSFS) : {enable_root}")
+    print(f" Building Mantegh-Mandan [{variant_name}] for {device}")
+    print(f"   Root (ReSukiSU + SUSFS) : {enable_root}")
     print(f"   Overclock        : {enable_oc}")
     print(f"   ThinLTO          : {enable_thinlto}")
     print("=" * 68, flush=True)
@@ -139,7 +139,7 @@ def build_variant(
         merged_lines.append(f"# --- Fragment: {fp.name} ---")
         merged_lines.append(fp.read_text(encoding="utf-8"))
 
-    suffix = localversion if localversion is not None else f"-ProjectZesT-{variant_name}"
+    suffix = localversion if localversion is not None else "-Mantegh-Mandan"
     merged_lines.append(f'CONFIG_LOCALVERSION="{suffix}"')
     merged_lines.append("# CONFIG_LOCALVERSION_AUTO is not set")
     temp_defconfig_path.write_text("\n".join(merged_lines) + "\n", encoding="utf-8")
@@ -148,8 +148,8 @@ def build_variant(
     env["ARCH"] = "arm64"
     env["SUBARCH"] = "arm64"
     env["PATH"] = f"{clang_dir / 'bin'}:{env.get('PATH', '')}"
-    env["KBUILD_BUILD_USER"] = env.get("KBUILD_BUILD_USER", "ProjectZesT")
-    env["KBUILD_BUILD_HOST"] = env.get("KBUILD_BUILD_HOST", "ProjectZesT")
+    env["KBUILD_BUILD_USER"] = env.get("KBUILD_BUILD_USER", "Mantegh-Mandan")
+    env["KBUILD_BUILD_HOST"] = env.get("KBUILD_BUILD_HOST", "Mantegh-Mandan")
 
     dtc_ext = KERNEL_DIR / "tools" / "dtc"
     make_args = [
@@ -227,7 +227,7 @@ def build_variant(
     if pack_ak3:
         ak3_zip = pack_anykernel3(
             image_path=image_path,
-            out_path=dist_dir / f"ProjectZesT-{device}-{variant_name}-{date_tag}.zip",
+            out_path=dist_dir / "Mantegh-Mandan-A23-4G-4.19.325.zip",
             device=device,
         )
         artifacts.append(ak3_zip)
@@ -357,7 +357,7 @@ def pack_anykernel3(*, image_path: Path, out_path: Path, device: str) -> Path:
 
 ### AnyKernel setup
 properties() {{ '
-kernel.string=ProjectZesT Kernel for Samsung Galaxy A23 (sm6225)
+kernel.string=Mantegh-Mandan Kernel for Galaxy A23 4G (SM-A235F) - 4.19.325
 do.devicecheck=1
 do.modules=0
 do.systemless=1
@@ -399,10 +399,10 @@ flash_boot;
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="ProjectZesT multi-variant Python kernel builder (Galaxy A23 / sm6225)"
+        description="Kernel builder for Galaxy A23 4G (SM-A235F / sm6225) - Mantegh-Mandan"
     )
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--root", action="store_true", help="Build Root variant (KernelSU + SUSFS)")
+    mode.add_argument("--root", action="store_true", help="Build root variant (ReSukiSU + SUSFS)")
     mode.add_argument("--nonroot", action="store_true", help="Build Non-Root variant (clean stock SELinux)")
     mode.add_argument(
         "--all",

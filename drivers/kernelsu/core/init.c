@@ -3,62 +3,69 @@
 #include <linux/kobject.h>
 #include <linux/module.h>
 #include <linux/rcupdate.h>
-#include <generated/utsrelease.h>
-#include <generated/compile.h>
-#include <linux/version.h> /* LINUX_VERSION_CODE, KERNEL_VERSION macros */
-#include <linux/moduleparam.h>
-
+#include <linux/sched.h>
+#include <linux/workqueue.h>
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs.h>
 #endif
-#include <linux/sched.h>
+#include <linux/kernel.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
+#include <linux/spinlock.h>
 
+#include "preinit/preinit.h"
 #include "policy/allowlist.h"
 #include "policy/app_profile.h"
 #include "policy/feature.h"
 #include "klog.h" // IWYU pragma: keep
 #include "manager/manager_observer.h"
 #include "manager/throne_tracker.h"
+#include "hook/hook_manager.h"
 #include "runtime/ksud.h"
 #include "runtime/ksud_boot.h"
 #include "supercall/supercall.h"
 #include "ksu.h"
+#include "feature/sulog.h"
 #include "infra/file_wrapper.h"
 #include "selinux/selinux.h"
-#include "hook/setuid_hook.h"
-#include "compat/kernel_compat.h"
-
-#include "feature/sulog.h"
-#include "feature/adb_root.h"
-#include "feature/dynamic_manager.h"
-#include "feature/sucompat.h"
 #include "feature/selinux_hide.h"
-#include "infra/symbol_resolver.h"
+#include "feature/shell_su_adb_only.h"
+#include "feature/adb_root.h"
 
-#ifdef CONFIG_ARM64
-#include "compat/apatch_conflict.h"
-#endif
+extern void __init ksu_lsm_hook_init(void);
+extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
+					void *argv, void *envp, int *flags);
 
-// if we are using the upstream hook, check x86-64 compatible
-#if defined(CONFIG_KSU_TRACEPOINT_HOOK) && defined(__x86_64__)
-#include <asm/cpufeature.h>
-#include <linux/version.h>
-#ifndef X86_FEATURE_INDIRECT_SAFE
-#error "FATAL: Your kernel is missing the indirect syscall bypass patches!"
-#endif
-#endif
+/*
+ * The manual call site in fs/exec.c (__do_execve_file) already hands us
+ * struct user_arg_ptr values, so pass them straight through with their real
+ * type. Declaring the parameter as void* here while ksud_integration.c
+ * defines it as struct user_arg_ptr* is a conflicting declaration of the
+ * same symbol.
+ */
+int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv,
+			void *envp, int *flags)
+{
+	ksu_handle_execveat_ksud(fd, filename_ptr,
+				 (struct user_arg_ptr *)argv,
+				 (struct user_arg_ptr *)envp, flags);
+	return ksu_handle_execveat_sucompat(fd, filename_ptr, argv, envp,
+					    flags);
+}
 
 // workaround for A12-5.10 kernel
-// Some third-party kernel (e.g. LineageOS) uses wrong toolchain, which supports
+// Some third-party kernel (e.g. linegaeOS) uses wrong toolchain, which supports
 // CC_HAVE_STACKPROTECTOR_SYSREG while gki's toolchain doesn't.
 // Therefore, ksu lkm, which uses gki toolchain, requires this __stack_chk_guard,
 // while those third-party kernel can't provide.
 // Thus, we manually provide it instead of using kernel's
-#if defined(CONFIG_STACKPROTECTOR) &&                                                                                  \
-    (defined(CONFIG_ARM64) && defined(MODULE) && !defined(CONFIG_STACKPROTECTOR_PER_TASK))
+#if defined(CONFIG_STACKPROTECTOR) &&                                          \
+    (defined(CONFIG_ARM64) && defined(MODULE) &&                               \
+     !defined(CONFIG_STACKPROTECTOR_PER_TASK))
 #include <linux/stackprotector.h>
 #include <linux/random.h>
-unsigned long __stack_chk_guard __ro_after_init __attribute__((visibility("hidden")));
+unsigned long __stack_chk_guard __ro_after_init
+    __attribute__((visibility("hidden")));
 
 __attribute__((no_stack_protector)) void __init ksu_setup_stack_chk_guard()
 {
@@ -86,212 +93,231 @@ __attribute__((naked)) int __init kernelsu_init_early(void)
 struct cred *ksu_cred;
 bool ksu_late_loaded;
 
-// dispatcher of ksu hooks
-#ifdef CONFIG_KSU_TRACEPOINT_HOOK
-#include "hook/syscall_hook_manager.h"
-#include "hook/syscall_hook.h"
-#else
-#include "hook/lsm_hooks.h"
-#endif
+/*
+ * Small always-on diagnostic ring used to bring up hook modes on devices
+ * where dmesg is not reachable from adb.  Read it at /proc/ksu_debug.
+ */
+static char ksu_debug_buf[8192];
+static size_t ksu_debug_len;
+static DEFINE_SPINLOCK(ksu_debug_lock);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
-#include "hook/lsm_hook_magic.h"
-#endif
-
-static inline void __init ksu_hook_init(void)
+void ksu_debug_log(const char *fmt, ...)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
-    ksu_lsm_hook_magic_init();
-#endif
+	unsigned long flags;
+	va_list args;
+	char line[512];
+	size_t len, drop;
 
-#if defined(CONFIG_KSU_TRACEPOINT_HOOK)
-    ksu_syscall_hook_init();
-    ksu_syscall_hook_manager_init();
-#elif defined(CONFIG_KSU_MANUAL_HOOK)
-// only lsm hook need call init
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
-    ksu_lsm_hook_built_in_init();
-#endif
-#elif defined(CONFIG_KSU_SUSFS)
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0)
-    ksu_lsm_hook_built_in_init();
-#endif
-    susfs_init();
-#else
-#error "Unsupported hook type"
-#endif
+	va_start(args, fmt);
+	len = vscnprintf(line, sizeof(line) - 1, fmt, args);
+	va_end(args);
+	line[len++] = '\n';
+
+	spin_lock_irqsave(&ksu_debug_lock, flags);
+	/* Keep complete recent lines: boot exec traffic must not fill the log. */
+	while (ksu_debug_len + len >= sizeof(ksu_debug_buf)) {
+		char *newline = memchr(ksu_debug_buf, '\n', ksu_debug_len);
+
+		drop = newline ? newline - ksu_debug_buf + 1 : ksu_debug_len;
+		memmove(ksu_debug_buf, ksu_debug_buf + drop, ksu_debug_len - drop);
+		ksu_debug_len -= drop;
+	}
+	memcpy(ksu_debug_buf + ksu_debug_len, line, len);
+	ksu_debug_len += len;
+	ksu_debug_buf[ksu_debug_len] = '\0';
+	spin_unlock_irqrestore(&ksu_debug_lock, flags);
 }
 
-static inline void __exit ksu_hook_exit(void)
+static int ksu_debug_show(struct seq_file *m, void *v)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
-    ksu_lsm_hook_magic_exit();
-#endif
+	unsigned long flags;
 
-#if defined(CONFIG_KSU_TRACEPOINT_HOOK)
-    ksu_syscall_hook_manager_exit();
-#else
-    ksu_sucompat_exit();
-    ksu_setuid_hook_exit();
-#endif
+	spin_lock_irqsave(&ksu_debug_lock, flags);
+	seq_write(m, ksu_debug_buf, ksu_debug_len);
+	spin_unlock_irqrestore(&ksu_debug_lock, flags);
+	return 0;
 }
 
-void setup_ksu_cred(void)
+static int ksu_debug_open(struct inode *inode, struct file *file)
 {
-    setup_ksu_cred_selinux();
-#ifdef KSU_COMPAT_REQUIRE_SESSION_KEYRING
-    setup_ksu_cred_session_keyring();
-#endif
+	return single_open(file, ksu_debug_show, NULL);
 }
+
+static const struct file_operations ksu_debug_fops = {
+	.open = ksu_debug_open,
+	.read = seq_read,
+	.llseek = seq_lseek,
+	.release = single_release,
+};
 
 #ifdef CONFIG_KSU_DEBUG
 bool allow_shell = true;
 #else
 bool allow_shell = false;
 #endif
+module_param(allow_shell, bool, 0);
 
 bool ksu_no_custom_rc = false;
 module_param_named(norc, ksu_no_custom_rc, bool, 0);
 
-int __init kernelsu_init(void)
-{
-    pr_info("Initialized on: %s (%s) with driver version: %u\n", UTS_RELEASE, UTS_MACHINE, KSU_VERSION);
-
 #ifdef MODULE
-    ksu_late_loaded = (current->pid != 1);
-#else
-    ksu_late_loaded = false;
+bool ksu_bundled = false;
+module_param_named(bundled, ksu_bundled, bool, 0);
 #endif
 
-    // If we are in tracepoint hook, remember to check x86-64 compatible
-#if defined(CONFIG_KSU_TRACEPOINT_HOOK) && defined(__x86_64__)
-    // If the kernel has the hardening patch, X86_FEATURE_INDIRECT_SAFE must be set
-    if (!boot_cpu_has(X86_FEATURE_INDIRECT_SAFE)) {
-        pr_alert("*************************************************************");
-        pr_alert("**     NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE    **");
-        pr_alert("**                                                         **");
-        pr_alert("**        X86_FEATURE_INDIRECT_SAFE is not enabled!        **");
-        pr_alert("**      KernelSU will abort initialization to prevent      **");
-        pr_alert("**                     kernel panic.                       **");
-        pr_alert("**                                                         **");
-        pr_alert("**     NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE    **");
-        pr_alert("*************************************************************");
-        return -ENOSYS;
-    }
+int __init kernelsu_init(void)
+{
+#ifdef KSU_MANAGER_PACKAGE
+	pr_info("welcome to KernelSU version " __stringify(KERNEL_SU_VERSION) ", package name " KSU_MANAGER_PACKAGE "\n");
+#else
+	pr_info("welcome to KernelSU version " __stringify(KERNEL_SU_VERSION) "\n");
+#endif
+#ifdef MODULE
+	ksu_late_loaded = (current->pid != 1);
+#else
+	ksu_late_loaded = false;
 #endif
 
 #ifdef CONFIG_KSU_DEBUG
-    pr_alert("*************************************************************");
-    pr_alert("**	 NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE	**");
-    pr_alert("**														 **");
-    pr_alert("**		 You are running KernelSU in DEBUG mode		  **");
-    pr_alert("**														 **");
-    pr_alert("**	 NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE	**");
-    pr_alert("*************************************************************");
+	pr_alert("*************************************************************");
+	pr_alert("**     NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE    **");
+	pr_alert("**                                                         **");
+	pr_alert("**         You are running KernelSU in DEBUG mode          **");
+	pr_alert("**                                                         **");
+	pr_alert("**     NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE    **");
+	pr_alert("*************************************************************");
 #endif
 
-    if (allow_shell) {
-        pr_alert("shell is allowed at init!");
-    }
-
-#ifdef CONFIG_ARM64
-    ksu_start_apatch_conflict_check();
-#endif
+	if (allow_shell) {
+		pr_alert("shell is allowed at init!");
+	}
 
     ksu_cred = prepare_creds();
     if (!ksu_cred) {
         pr_err("prepare cred failed!\n");
+        return -ENOSYS;
     }
 
-    ksu_init_symbol_resolver();
-    ksu_selinux_init();
-    ksu_feature_init();
-    ksu_sulog_init();
-    ksu_adb_root_init();
-    ksu_selinux_hide_init();
-
-    ksu_supercalls_init();
-
-    ksu_setuid_hook_init();
-    ksu_sucompat_init();
-    if (ksu_late_loaded) {
-        // This way are only happen when tracepoint+lkm
-        // so we use ifdef MODULE there to avoid manual hook compile failed
-#ifdef MODULE
-        pr_info("late load mode, skipping kprobe hooks\n");
-
-        apply_kernelsu_rules();
-        cache_sid();
-        setup_ksu_cred();
-
-        // Grant current process (ksud late-load) root
-        // with KSU SELinux domain before enforcing SELinux, so it
-        // can continue to access /data/app etc. after enforcement.
-        escape_to_root_for_init();
-
-        ksu_allowlist_init();
-        ksu_load_allow_list();
-
-        ksu_hook_init();
-
-        ksu_throne_tracker_init();
-        ksu_observer_init();
-        ksu_file_wrapper_init();
-
-        ksu_boot_completed = true;
-        track_throne(TRACK_THRONE_FORCE_SEARCH_MGR);
-
-        if (!getenforce()) {
-            pr_info("Permissive SELinux, enforcing\n");
-            setenforce(true);
-        }
+#ifdef CONFIG_KSU_SUSFS
+	susfs_init();
 #endif
-    } else {
-        ksu_hook_init();
 
-        ksu_allowlist_init();
+	ksu_feature_init();
 
-        ksu_throne_tracker_init();
+	ksu_sulog_init();
 
-        ksu_ksud_init();
+	ksu_adb_root_init();
 
-        ksu_file_wrapper_init();
-    }
+	ksu_shell_su_adb_only_init();
+
+	ksu_feature_apply_forced();
+
+	ksu_lsm_hook_init();
+
+	ksu_selinux_hide_init();
+
+	ksu_supercalls_init();
+
+	ksu_app_profile_init();
+
+	if (ksu_late_loaded) {
+		pr_info("late load mode, skipping kprobe hooks\n");
+
+		apply_kernelsu_rules();
+		cache_sid();
+		setup_ksu_cred();
+
+		// Grant current process (ksud late-load) root
+		// with KSU SELinux domain before enforcing SELinux, so it
+		// can continue to access /data/app etc. after enforcement.
+		escape_to_root_for_init();
+
+		ksu_allowlist_init();
+		ksu_load_allow_list();
+
+		ksu_syscall_hook_manager_init();
+
+		ksu_throne_tracker_init();
+		ksu_observer_init();
+		ksu_file_wrapper_init();
+
+		ksu_boot_completed = true;
+		track_throne(false);
+
+		if (!getenforce()) {
+			pr_info("Permissive SELinux, enforcing\n");
+			setenforce(true);
+		}
+
+	} else {
+		ksu_syscall_hook_manager_init();
+
+		ksu_allowlist_init();
+
+		ksu_throne_tracker_init();
+
+		ksu_ksud_init();
+
+		ksu_preinit_init();
+
+		ksu_file_wrapper_init();
+	}
+
+	proc_create("ksu_debug", 0444, NULL, &ksu_debug_fops);
+	ksu_debug_log("init: version=%d late=%d builtin=%d",
+		      KERNEL_SU_VERSION, ksu_late_loaded,
+#ifdef MODULE
+		      0
+#else
+		      1
+#endif
+	);
 
 #ifdef MODULE
 #ifndef CONFIG_KSU_DEBUG
-    kobject_del(&THIS_MODULE->mkobj.kobj);
+	kobject_del(&THIS_MODULE->mkobj.kobj);
 #endif
 #endif
-    return 0;
+	return 0;
 }
 
 void __exit kernelsu_exit(void)
 {
-    // Phase 1: Stop all hooks first to prevent new callbacks
-    ksu_hook_exit();
-    ksu_supercalls_exit();
-    if (!ksu_late_loaded)
-        ksu_ksud_exit();
+	remove_proc_entry("ksu_debug", NULL);
 
-    // Wait for any in-flight RCU readers (e.g. handler traversing allow_list)
-    synchronize_rcu();
+	// Phase 1: Stop all hooks first to prevent new callbacks
+	ksu_syscall_hook_manager_exit();
 
-    // Phase 2: Now safe to release data structures
-    ksu_observer_exit();
+	ksu_supercalls_exit();
 
-    ksu_throne_tracker_exit();
+	if (!ksu_late_loaded) {
+		ksu_ksud_exit();
+		ksu_preinit_exit();
+	}
 
-    ksu_allowlist_exit();
+	// Wait for any in-flight RCU readers (e.g. handler traversing allow_list)
+	synchronize_rcu();
 
-    ksu_selinux_hide_exit();
-    ksu_adb_root_exit();
-    ksu_sulog_exit();
-    ksu_feature_exit();
+	// Phase 2: Now safe to release data structures
+	ksu_observer_exit();
 
-    if (ksu_cred) {
-        put_cred(ksu_cred);
-    }
+	ksu_throne_tracker_exit();
+
+	ksu_allowlist_exit();
+
+	ksu_selinux_hide_exit();
+
+	ksu_sulog_exit();
+
+	ksu_adb_root_exit();
+
+	ksu_shell_su_adb_only_exit();
+
+	ksu_feature_exit();
+
+	if (ksu_cred) {
+		put_cred(ksu_cred);
+	}
 }
 
 #if NEED_OWN_STACKPROTECTOR
@@ -300,16 +326,12 @@ module_init(kernelsu_init_early);
 module_init(kernelsu_init);
 #endif
 module_exit(kernelsu_exit);
-module_param(allow_shell, bool, 0);
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("weishu");
 MODULE_DESCRIPTION("Android KernelSU");
-
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
 MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
-#else
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
 MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
-#endif
 #endif
