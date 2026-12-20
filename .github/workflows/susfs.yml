@@ -3,31 +3,22 @@ on: workflow_dispatch
 permissions:
   contents: write
 jobs:
-  patch:
+  sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download patch
-        run: wget -q https://raw.githubusercontent.com/JackA1ltman/NonGKI_Kernel_Build_2nd/mainline/Patches/Patch/susfs_patch_to_4.19.patch
-      - name: Apply patch
+      - name: Sync from audited commit
         run: |
-          patch -p1 --no-backup-if-mismatch < susfs_patch_to_4.19.patch 2>&1 | tee patch.log || true
-          rm -f susfs_patch_to_4.19.patch
-          find . -name '*.rej' | tee rej-list.txt
-      - name: Save logs and rejects
-        uses: actions/upload-artifact@v4
-        with:
-          name: patch-results
-          path: |
-            patch.log
-            rej-list.txt
-            **/*.rej
-      - name: Commit to new branch
-        run: |
+          git config core.fileMode false
+          git fetch --depth=1 https://github.com/ManteghMandan1/A23-4G-KernelSU-Next.git 973a32bef56c4d5231ee58f62d49b1d035650edd
+          git diff --name-only --no-renames --diff-filter=AM HEAD FETCH_HEAD -- . ':!README.md' ':!.github' > /tmp/am.txt
+          git diff --name-only --no-renames --diff-filter=D HEAD FETCH_HEAD -- . ':!.github' > /tmp/del.txt
+          wc -l /tmp/am.txt /tmp/del.txt
+          git checkout -b susfs-2.4.0-ksun
+          xargs -a /tmp/am.txt git checkout FETCH_HEAD --
+          xargs -a /tmp/del.txt git rm -q
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git checkout -b susfs-2.4.0
           git add -A
-          git reset -q -- patch.log rej-list.txt '*.rej'
-          git commit -m "Apply SUSFS v2.4.0 patch (4.19)"
-          git push origin susfs-2.4.0
+          git commit -m "SUSFS v2.4.0 + KernelSU-Next (synced from audited commit)"
+          git push origin susfs-2.4.0-ksun
